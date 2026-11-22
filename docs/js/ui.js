@@ -1,7 +1,7 @@
 /* Crystal Dash — interfaz de menús y laboratorio */
 (function () {
   const DB = CD.DB, A = CD.Audio, $ = id => document.getElementById(id);
-  const overlays = { menu: $('menu'), lab: $('lab'), guide: $('guide'), settings: $('settings'), over: $('over'), pause: $('pause') };
+  const overlays = { menu: $('menu'), lab: $('lab'), guide: $('guide'), settings: $('settings'), over: $('over'), pause: $('pause'), qr: $('qr') };
   const soundtracks = [
     { id: 'menu', name: 'Crystal Dash', description: 'Tema del menú principal', cost: 0, role: 'Menú principal' },
     { id: 'lab', name: 'Laboratorio y Carrusel', description: 'Tema de la pantalla de materiales', cost: 0, role: 'Pantalla materiales' },

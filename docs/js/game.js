@@ -91,7 +91,8 @@
     burst(x, y, color, n, spd, life = 0.6, grav = 600) {
       for (let i = 0; i < n; i++) {
         const a = Math.random() * Math.PI * 2, s = spd * (0.3 + Math.random());
-        this.particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - spd * 0.3, life, t: 0, color, size: 2 + Math.random() * 3, grav });
+        this.particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - spd * 0.3, life, t: 0, color, size: 2 + Math.random() * 3, grav,
+          rot: Math.random() * Math.PI, spin: (Math.random() - 0.5) * 14 });
       }
     }
     hint(type) {
@@ -302,6 +303,11 @@
       const h = p.y - p.peakY;
       p.ground = true; p.vy = 0; p.cut = false; p.onPlat = plat;
       if (h > 40) this.burst(K.PX + K.PS / 2, p.y + K.PS, '#8aa', 5, 80, 0.4);
+      if (h > 70) {                                   // aterrizaje fuerte: sonido, polvo y onda en la pasarela
+        A.play('land', h);
+        this.burst(K.PX + K.PS / 2, p.y + K.PS, '#9fb6c8', Math.min(14, 4 + Math.round(h / 40)), 60 + h * 0.35, 0.45, 500);
+        this.landRing = { t: 0, k: Math.min(1, h / 260) };
+      }
       if (!this.meissner && !e.ductile && h > 150) {
         this.chip('ASTILLADO (B/G<1.75)');
       }
@@ -325,7 +331,7 @@
               this.bonus += pts; this.shake = 6;
               this.pop(`FRACTURA FRÁGIL x${this.combo} +${pts}`, '#5dff9b');
               this.burst(sx + o.w / 2, p.y + 17, '#cfd8e3', 22, 320);
-              A.play('smash');
+              A.play('smash', this.combo);
             } else this.lethal('Fractura catastrófica', `B de ${m.name} = ${m.bulk_modulus} GPa ≤ B del ${o.label} = ${o.B} GPa. Necesitabas un material con mayor módulo volumétrico.`, o);
             break;
           case 'saw':
@@ -387,6 +393,7 @@
       for (const q of this.popups) { q.t += dt; q.y -= 40 * dt; }
       this.popups = this.popups.filter(q => q.t < 1.3);
       if (this.toast && (this.toast.t += dt) > 6) this.toast = null;
+      if (this.landRing && (this.landRing.t += dt) > 0.5) this.landRing = null;
       this.shake = Math.max(0, this.shake - dt * 40);
       if (this.flash && (this.flash.t -= dt) <= 0) this.flash = null;
     }

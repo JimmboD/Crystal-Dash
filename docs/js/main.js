@@ -10,15 +10,75 @@
   let overTimeout = null;
   let lastT = performance.now();
   let clock = 0;
+  /* El estado se refleja en <body data-state> para que el CSS muestre la pausa táctil o el aviso de girar el celular */
+  function setState(s) { state = s; document.body.dataset.state = s; }
+  setState('menu');
 
-  /* Escalado responsivo manteniendo 16:9 */
-  function resize() {
+  /* ---------- Calidad gráfica ----------
+     ?calidad=alta | ?calidad=baja en la URL fuerza el modo (útil al proyectar en clase). */
+  const qParam = new URLSearchParams(location.search).get('calidad');
+  const coarse = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+  let maxScale = coarse ? 1.5 : 2, adaptive = true;
+
+  /* Escalado responsivo manteniendo 16:9 y resolución interna según la densidad de píxeles */
+  function resize(force) {
     const scale = Math.min(window.innerWidth / K.W, window.innerHeight / K.H);
-    canvas.style.width = Math.floor(K.W * scale) + 'px';
-    canvas.style.height = Math.floor(K.H * scale) + 'px';
+    const cssW = Math.floor(K.W * scale), cssH = Math.floor(K.H * scale);
+    canvas.style.width = cssW + 'px';
+    canvas.style.height = cssH + 'px';
+    const dpr = window.devicePixelRatio || 1;
+    const ps = Math.max(1, Math.min(maxScale, Math.round(cssW * dpr / K.W * 4) / 4));
+    if (force === true || ps !== CD.Render.pixelScale) {
+      canvas.width = Math.round(K.W * ps);
+      canvas.height = Math.round(K.H * ps);
+      CD.Render.pixelScale = ps;
+    }
+  }
+  function applyGfx() {
+    const mode = qParam === 'alta' ? 'high' : qParam === 'baja' ? 'low' : (DB.progress.gfx || 'auto');
+    adaptive = mode === 'auto';
+    maxScale = mode === 'low' ? 1 : mode === 'high' ? 2 : (coarse ? 1.5 : 2);
+    CD.Render.setLow(ctx, mode === 'low');
+    resize(true);
   }
   window.addEventListener('resize', resize);
-  resize();
+  applyGfx();
+
+  /* Monitor de rendimiento: si la partida va a menos de ~48 FPS, primero baja la resolución y luego los efectos */
+  let perfAcc = 0, perfN = 0, slowStrikes = 0;
+  function monitor(rawDt) {
+    if (!adaptive || state !== 'play' || document.hidden) { perfAcc = 0; perfN = 0; return; }
+    perfAcc += rawDt; perfN++;
+    if (perfN < 120) return;
+    const avg = perfAcc / perfN;
+    perfAcc = 0; perfN = 0;
+    if (avg > 1 / 48) {
+      if (++slowStrikes >= 2) {
+        slowStrikes = 0;
+        if (CD.Render.pixelScale > 1) { maxScale = 1; resize(true); }
+        else if (!CD.Render.low) CD.Render.setLow(ctx, true);
+      }
+    } else slowStrikes = 0;
+  }
+
+  /* ---------- Celular: pantalla completa, orientación horizontal y aviso para girar ---------- */
+  const docEl = document.documentElement;
+  const canFullscreen = !!(docEl.requestFullscreen || docEl.webkitRequestFullscreen);
+  function enterFullscreen() {
+    if (document.fullscreenElement || document.webkitFullscreenElement) return;
+    const req = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+    const lock = () => { try { const o = screen.orientation; if (o && o.lock) o.lock('landscape').catch(() => {}); } catch (_) {} };
+    try {
+      const pr = req.call(docEl, { navigationUI: 'hide' });
+      if (pr && pr.then) pr.then(lock).catch(() => {}); else lock();
+    } catch (_) {}
+  }
+  const portraitMQ = window.matchMedia ? matchMedia('(orientation: portrait) and (pointer: coarse)') : null;
+  function checkOrientation() { if (portraitMQ && portraitMQ.matches && state === 'play') togglePause(); }
+  if (portraitMQ) {
+    if (portraitMQ.addEventListener) portraitMQ.addEventListener('change', checkOrientation);
+    else if (portraitMQ.addListener) portraitMQ.addListener(checkOrientation);
+  }
 
   function startRun() {
     A.init();
@@ -26,16 +86,18 @@
     A.setZoneSound(null);
     if (overTimeout) { clearTimeout(overTimeout); overTimeout = null; }
     run = new CD.Run(DB.progress.loadout);
-    state = 'play';
+    setState('play');
     UI.show(null);
     A.startRandomGameMusic();
+    if (coarse && canFullscreen) enterFullscreen();
+    setTimeout(checkOrientation, 700);
   }
 
   function finishRun() {
     if (!run || state !== 'play') return;
     A.stopMusic();
     A.setZoneSound(null);
-    state = 'over';
+    setState('over');
     const p = DB.progress;
     const score = run.score;
     const earned = Math.max(10, Math.round(score * 0.5));
@@ -47,16 +109,17 @@
     overTimeout = setTimeout(() => {
       overTimeout = null;
       UI.showOver(run, earned, isRecord);
+      A.play(isRecord ? 'record' : 'gameover');
     }, 650);
   }
 
   function togglePause() {
     if (state === 'play') {
-      state = 'pause';
+      setState('pause');
       A.stopMusic();
       UI.show('pause');
     } else if (state === 'pause') {
-      state = 'play';
+      setState('play');
       UI.show(null);
       A.startRandomGameMusic();
       lastT = performance.now();
@@ -65,7 +128,7 @@
 
   function goMenu() {
     if (overTimeout) { clearTimeout(overTimeout); overTimeout = null; }
-    state = 'menu';
+    setState('menu');
     run = null;
     UI.show('menu');
     A.startMusic('menu');
@@ -77,7 +140,7 @@
   $('btnLab').onclick = () => { A.init(); UI.show('lab'); A.startMusic('lab'); };
   $('labMaterialsTab').onclick = () => UI.setLabTab('materials');
   $('labSoundtrackTab').onclick = () => UI.setLabTab('soundtrack');
-  $('btnOverLab').onclick = () => { A.init(); state = 'menu'; run = null; UI.show('lab'); A.startMusic('lab'); };
+  $('btnOverLab').onclick = () => { A.init(); setState('menu'); run = null; UI.show('lab'); A.startMusic('lab'); };
   $('labBack').onclick = goMenu;
   $('btnGuide').onclick = () => { A.init(); UI.show('guide'); A.startMusic('menu'); };
   $('guideBack').onclick = goMenu;
@@ -90,6 +153,28 @@
     slider.oninput = () => { A.setVolume(type, slider.value); output.value = `${slider.value}%`; output.textContent = output.value; };
   }
   $('btnOverMenu').onclick = goMenu;
+  $('btnQR').onclick = () => UI.show('qr');
+  $('qrBack').onclick = () => UI.show('menu');
+  $('touchPause').onclick = () => { if (state === 'play') togglePause(); };
+  if (canFullscreen) {
+    $('btnFullscreen').classList.remove('hidden');
+    $('btnFullscreen').onclick = () => {
+      if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      else enterFullscreen();
+    };
+  }
+  /* Ajustes: estilo musical y calidad gráfica (controles segmentados) */
+  function bindSeg(id, key, onChange) {
+    const seg = $(id), buttons = [...seg.querySelectorAll('button')];
+    const sync = () => buttons.forEach(b => {
+      const on = b.dataset.value === DB.progress[key];
+      b.classList.toggle('active', on); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(on));
+    });
+    buttons.forEach(b => { b.onclick = () => { onChange(b.dataset.value); sync(); A.play('select'); }; });
+    sync();
+  }
+  bindSeg('musicStyleSeg', 'musicStyle', v => A.setMusicStyle(v));
+  bindSeg('gfxSeg', 'gfx', v => { DB.progress.gfx = v; DB.save(); applyGfx(); });
   $('btnPauseMenu').onclick = goMenu;
   $('btnResume').onclick = togglePause;
 
@@ -112,7 +197,7 @@
     } else if (e.code === 'KeyP' || e.code === 'Escape') {
       if (state === 'play' || state === 'pause') { e.preventDefault(); togglePause(); }
       else if (UI.activeOverlay === 'lab' || UI.activeOverlay === 'guide') goMenu();
-      else if (UI.activeOverlay === 'settings') UI.show('menu');
+      else if (UI.activeOverlay === 'settings' || UI.activeOverlay === 'qr') UI.show('menu');
     } else if (e.code === 'KeyM') {
       DB.progress.muted = !DB.progress.muted;
       DB.save();
@@ -197,9 +282,11 @@
 
   /* Bucle principal */
   function loop(now) {
-    const dt = Math.min(0.05, Math.max(0, (now - lastT) / 1000));
+    const raw = (now - lastT) / 1000;
+    const dt = Math.min(0.05, Math.max(0, raw));
     lastT = now;
     clock += dt;
+    monitor(raw);
 
     if (state === 'play' && run) {
       run.update(dt);
@@ -217,5 +304,6 @@
   UI.show('menu');
   A.init();
   A.startMusic(DB.progress.selectedSoundtrack);
+  A.warmup();
   requestAnimationFrame(loop);
 })();

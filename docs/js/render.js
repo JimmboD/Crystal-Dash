@@ -19,6 +19,36 @@
   R.rr = rr;
   const fmt = (v, d = 0) => (v === null || v === undefined) ? '—' : (+v).toFixed(d);
 
+  /* Aclara (amt > 0) u oscurece (amt < 0) un color hexadecimal */
+  function shade(hex, amt) {
+    if (typeof hex !== 'string' || hex[0] !== '#') return hex;
+    let h = hex.slice(1);
+    if (h.length === 3) h = h.split('').map(c => c + c).join('');
+    if (h.length < 6) return hex;
+    const c = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16));
+    const out = c.map(v => Math.round(amt >= 0 ? v + (255 - v) * amt : v * (1 + amt)));
+    return `rgb(${out.join(',')})`;
+  }
+  const easeOutBack = x => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+
+  /* ---------- Calidad gráfica ----------
+     pixelScale: resolución interna del canvas (nítido en monitores y proyectores grandes).
+     low: modo ligero para celulares lentos (sin desenfoques de sombra ni capas decorativas). */
+  R.pixelScale = 1;
+  R.low = false;
+  R.setLow = function (ctx, on) {
+    R.low = !!on;
+    if (on) Object.defineProperty(ctx, 'shadowBlur', { configurable: true, get() { return 0; }, set() {} });
+    else delete ctx.shadowBlur;
+  };
+
+  /* Elementos decorativos con posiciones fijas (semilla) para que no parpadeen */
+  let seed = 7;
+  const srand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  const MOTES = Array.from({ length: 46 }, () => ({ x: srand() * 1000, y: srand(), z: .25 + srand() * .75, r: .6 + srand() * 1.6, ph: srand() * 6.28 }));
+  const STREAKS = Array.from({ length: 18 }, () => ({ y: srand(), len: 60 + srand() * 140, sp: .9 + srand() * .8, ph: srand() * 2000 }));
+  const fxState = { trail: [], deathAt: null, deathPos: null, lastRun: null };
+
   // ---------------- escenario ----------------
   function background(ctx, run, t) {
     const g = ctx.createLinearGradient(0, 0, 0, K.FIELD_H);
@@ -41,6 +71,31 @@
       ctx.fillStyle = glass; ctx.fillRect(x + 31, K.CEIL + 50, 232, K.GROUND - K.CEIL - 99);
       ctx.strokeStyle = 'rgba(128,206,218,.2)'; ctx.lineWidth = 2;
       ctx.strokeRect(x + 31, K.CEIL + 50, 232, K.GROUND - K.CEIL - 99);
+      // Red cristalina lejana vista a través del vidrio (paralaje más lento = profundidad).
+      if (!R.low) {
+        ctx.save(); ctx.beginPath(); ctx.rect(x + 31, K.CEIL + 50, 232, K.GROUND - K.CEIL - 99); ctx.clip();
+        const sp = 30, hy = sp * .8, off = -(d * .07) % sp, gy0 = K.CEIL + 62;
+        const rows = Math.ceil((K.GROUND - K.CEIL - 112) / hy);
+        ctx.strokeStyle = 'rgba(120,220,235,.075)'; ctx.lineWidth = 1; ctx.beginPath();
+        for (let r = 0; r <= rows; r++) {
+          const yy = gy0 + r * hy, shift = (r % 2) * sp / 2;
+          for (let gx = x + 31 + off - sp + shift; gx < x + 263 + sp; gx += sp) {
+            ctx.moveTo(gx, yy); ctx.lineTo(gx + sp, yy);
+            ctx.moveTo(gx, yy); ctx.lineTo(gx + sp / 2, yy + hy);
+            ctx.moveTo(gx, yy); ctx.lineTo(gx - sp / 2, yy + hy);
+          }
+        }
+        ctx.stroke();
+        ctx.fillStyle = '#9af3ff';
+        for (let r = 0; r <= rows; r++) {
+          const yy = gy0 + r * hy, shift = (r % 2) * sp / 2;
+          for (let gx = x + 31 + off - sp + shift; gx < x + 263 + sp; gx += sp) {
+            ctx.globalAlpha = .16 + .16 * Math.sin(t * 1.7 + gx * .05 + r * 1.3);
+            ctx.beginPath(); ctx.arc(gx, yy, 1.9, 0, TAU); ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
       // Reflejos de cristal y divisiones de las vitrinas.
       ctx.fillStyle = 'rgba(167,226,232,.07)';
       ctx.beginPath(); ctx.moveTo(x + 42, K.CEIL + 55); ctx.lineTo(x + 105, K.CEIL + 55); ctx.lineTo(x + 65, K.GROUND - 52); ctx.lineTo(x + 42, K.GROUND - 52); ctx.fill();
@@ -70,8 +125,27 @@
       ctx.fillStyle = 'rgba(129,231,231,.72)'; rr(ctx, x + 40, 20, 122, 4, 2); ctx.fill();
       ctx.fillStyle = 'rgba(106,220,222,.08)'; ctx.fillRect(x + 40, 24, 122, K.CEIL - 24);
       ctx.fillStyle = '#304459'; ctx.fillRect(x, K.CEIL - 7, 190, 7);
+      // Conos de luz de las lámparas hacia el interior del laboratorio.
+      if (!R.low) {
+        const cone = ctx.createLinearGradient(0, K.CEIL, 0, K.CEIL + 190);
+        cone.addColorStop(0, 'rgba(130,236,240,.075)'); cone.addColorStop(1, 'rgba(130,236,240,0)');
+        ctx.fillStyle = cone; ctx.beginPath();
+        ctx.moveTo(x + 44, K.CEIL); ctx.lineTo(x + 158, K.CEIL); ctx.lineTo(x + 196, K.CEIL + 190); ctx.lineTo(x + 6, K.CEIL + 190); ctx.fill();
+      }
     }
     ctx.fillStyle = 'rgba(92,203,213,.55)'; ctx.fillRect(0, K.CEIL - 3, K.W, 2);
+    // Motas de polvo iluminadas en dos profundidades.
+    if (!R.low) {
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = '#8fe9ff';
+      const span = K.W + 40;
+      for (const m of MOTES) {
+        const mx = ((m.x - d * .35 * m.z) % span + span) % span - 20;
+        const my = K.CEIL + 20 + m.y * (K.GROUND - K.CEIL - 40) + Math.sin(t * .7 + m.ph) * 8;
+        ctx.globalAlpha = .12 + .26 * m.z * (.6 + .4 * Math.sin(t * 2 + m.ph));
+        ctx.beginPath(); ctx.arc(mx, my, m.r * m.z * 1.3, 0, TAU); ctx.fill();
+      }
+      ctx.restore();
+    }
   }
 
   function zones(ctx, run, t) {
@@ -232,11 +306,18 @@
         }
         ctx.restore(); ctx.globalAlpha = 1; ctx.shadowBlur = 0;
       }
-      // etiqueta
+      // Etiqueta en cápsula, "pegajosa" al borde izquierdo y por debajo de los avisos para no taparse.
       ctx.font = 'bold 12px Segoe UI, sans-serif';
-      ctx.fillStyle = z.kind === 'hot' ? '#ffb070' : z.kind === 'cryo' ? '#9ef' : '#d9a6ff';
-      const lx = Math.max(x0 + 8, Math.min(8, x1 - 160));
-      ctx.fillText(z.label, Math.max(lx, x0 + 8), K.CEIL + 20);
+      const labelColor = z.kind === 'hot' ? '#ffb070' : z.kind === 'cryo' ? '#9ef' : '#d9a6ff';
+      const tw = ctx.measureText(z.label).width + 26;
+      const lx = Math.min(Math.max(x0 + 10, 76), x1 - tw - 10), ly = run.toast ? 128 : K.CEIL + 24;
+      if (lx + tw > x0 && lx < x1) {
+        ctx.globalAlpha = Math.max(.25, zoneFade);
+        ctx.fillStyle = 'rgba(5,11,20,.78)'; rr(ctx, lx, ly - 15, tw, 21, 10); ctx.fill();
+        ctx.strokeStyle = labelColor; ctx.lineWidth = 1; rr(ctx, lx, ly - 15, tw, 21, 10); ctx.stroke();
+        ctx.fillStyle = labelColor; ctx.beginPath(); ctx.arc(lx + 11, ly - 4.5, 3, 0, TAU); ctx.fill();
+        ctx.fillText(z.label, lx + 19, ly);
+      }
       ctx.restore();
     }
   }
@@ -271,6 +352,19 @@
     ctx.fillStyle = 'rgba(91,210,213,.45)'; ctx.fillRect(0, K.GROUND + 35, K.W, 2);
     ctx.fillStyle = 'rgba(162,196,202,.22)'; ctx.fillRect(0, K.GROUND + 47, K.W, 1);
     if (!run) return;
+    // Reflejo del cristal sobre la pasarela pulida (se desvanece al saltar).
+    if (!run.dead && !R.low) {
+      const p = run.p, s = K.PS, h = Math.max(0, K.GROUND - (p.y + s));
+      if (h < 120) {
+        ctx.save(); ctx.beginPath(); ctx.rect(0, K.GROUND + 3, K.W, K.FIELD_H - K.GROUND - 3); ctx.clip();
+        ctx.globalAlpha = .2 * (1 - h / 120);
+        const ry = K.GROUND + 3 + h;
+        const g = ctx.createLinearGradient(0, ry, 0, ry + s * .9);
+        g.addColorStop(0, run.mat.color); g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g; rr(ctx, K.PX, ry, s, s, 5); ctx.fill();
+        ctx.restore();
+      }
+    }
     for (const p of run.pits) {
       const x0 = p.x0 - run.dist + K.PX, x1 = p.x1 - run.dist + K.PX;
       if (x1 < 0 || x0 > K.W) continue;
@@ -368,7 +462,9 @@
           const ok = e.shear_threshold > o.G, cx = x + o.w / 2, cy = K.GROUND, r = o.w / 2;
           ctx.save(); ctx.beginPath(); ctx.rect(0, 0, K.W, K.GROUND); ctx.clip();
           ctx.translate(cx, cy); ctx.rotate(-t * 12);
-          ctx.fillStyle = '#8b97a6';
+          const steel = ctx.createRadialGradient(-r * .3, -r * .3, 2, 0, 0, r);
+          steel.addColorStop(0, '#e3ebf3'); steel.addColorStop(.55, '#8b97a6'); steel.addColorStop(1, '#55606e');
+          ctx.fillStyle = steel;
           ctx.beginPath();
           for (let i = 0; i < 16; i++) {
             const a = i * TAU / 16;
@@ -376,7 +472,11 @@
             ctx.lineTo(Math.cos(a + 0.2) * (r - 6), Math.sin(a + 0.2) * (r - 6));
           }
           ctx.closePath(); ctx.fill();
+          ctx.strokeStyle = 'rgba(30,40,52,.55)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(0, 0, r - 10, 0, TAU); ctx.stroke();
+          ctx.fillStyle = 'rgba(25,33,44,.8)';
+          for (let i = 0; i < 3; i++) { const a = i * TAU / 3; ctx.beginPath(); ctx.arc(Math.cos(a) * (r * .45), Math.sin(a) * (r * .45), 3, 0, TAU); ctx.fill(); }
           ctx.fillStyle = '#2b3542'; ctx.beginPath(); ctx.arc(0, 0, 7, 0, TAU); ctx.fill();
+          ctx.fillStyle = '#c4cfda'; ctx.beginPath(); ctx.arc(0, 0, 2.2, 0, TAU); ctx.fill();
           ctx.restore();
           ctx.save(); ctx.beginPath(); ctx.rect(0, 0, K.W, K.GROUND); ctx.clip();
           ctx.strokeStyle = ok ? '#5dff9b' : '#ff5d6c'; ctx.lineWidth = 2;
@@ -389,20 +489,37 @@
           break;
         }
         case 'spikes': {
-          ctx.fillStyle = '#c9d4e0';
-          ctx.beginPath();
           const n = Math.max(2, Math.round(o.w / 14)), sw = o.w / n;
+          const metal = ctx.createLinearGradient(0, o.y, 0, o.y + o.h);
+          metal.addColorStop(o.ceiling ? 1 : 0, '#f4f9ff'); metal.addColorStop(o.ceiling ? 0 : 1, '#62707f');
+          ctx.fillStyle = metal; ctx.beginPath();
           for (let i = 0; i < n; i++) {
             if (o.ceiling) { ctx.moveTo(x + i * sw, o.y); ctx.lineTo(x + i * sw + sw / 2, o.y + o.h); ctx.lineTo(x + (i + 1) * sw, o.y); }
             else { ctx.moveTo(x + i * sw, o.y + o.h); ctx.lineTo(x + i * sw + sw / 2, o.y); ctx.lineTo(x + (i + 1) * sw, o.y + o.h); }
           }
           ctx.fill();
+          // Cara en sombra de cada pincho: da volumen (pirámides en lugar de triángulos planos).
+          ctx.fillStyle = 'rgba(8,16,26,.32)'; ctx.beginPath();
+          for (let i = 0; i < n; i++) {
+            const tipX = x + i * sw + sw / 2;
+            if (o.ceiling) { ctx.moveTo(tipX, o.y + o.h); ctx.lineTo(x + (i + 1) * sw, o.y); ctx.lineTo(tipX, o.y); }
+            else { ctx.moveTo(tipX, o.y); ctx.lineTo(x + (i + 1) * sw, o.y + o.h); ctx.lineTo(tipX, o.y + o.h); }
+          }
+          ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,.85)';
+          for (let i = 0; i < n; i++) ctx.fillRect(x + i * sw + sw / 2 - .6, o.ceiling ? o.y + o.h - 3 : o.y, 1.2, 3);
           break;
         }
         case 'laser': {
           const fl = 0.7 + Math.sin(t * 40) * 0.3;
+          if (!R.low) {   // halo ancho del haz
+            const halo = ctx.createLinearGradient(0, o.y - 14, 0, o.y + o.h + 14);
+            halo.addColorStop(0, 'rgba(255,40,70,0)'); halo.addColorStop(.5, `rgba(255,40,70,${.22 * fl})`); halo.addColorStop(1, 'rgba(255,40,70,0)');
+            ctx.fillStyle = halo; ctx.fillRect(x, o.y - 14, o.w, o.h + 28);
+          }
           ctx.fillStyle = '#444f5e';
           ctx.fillRect(x - 10, o.y - 8, 10, 22); ctx.fillRect(x + o.w, o.y - 8, 10, 22);
+          ctx.fillStyle = '#ff9aa8'; ctx.fillRect(x - 3, o.y - 2, 3, 10); ctx.fillRect(x + o.w, o.y - 2, 3, 10);
           ctx.shadowColor = '#ff2a4a'; ctx.shadowBlur = 18;
           ctx.fillStyle = `rgba(255,40,70,${fl})`; ctx.fillRect(x, o.y, o.w, o.h);
           ctx.fillStyle = '#fff'; ctx.fillRect(x, o.y + 2, o.w, 2);
@@ -412,12 +529,19 @@
         case 'arc': {
           const cls = e.elec_class;
           ctx.fillStyle = '#3a4a5c'; ctx.fillRect(x - 4, K.CEIL, o.w + 8, 10); ctx.fillRect(x - 4, K.GROUND - 10, o.w + 8, 10);
+          ctx.fillStyle = o.hit ? '#5d7590' : '#bfefff'; ctx.fillRect(x + o.w / 2 - 5, K.CEIL + 8, 10, 3); ctx.fillRect(x + o.w / 2 - 5, K.GROUND - 11, 10, 3);
           ctx.shadowColor = '#8fd8ff'; ctx.shadowBlur = 20;
-          ctx.strokeStyle = o.hit ? 'rgba(160,220,255,0.3)' : '#d8f4ff'; ctx.lineWidth = 2;
           for (let k = 0; k < 2; k++) {
-            ctx.beginPath(); ctx.moveTo(x + o.w / 2, K.CEIL + 10);
-            for (let y = K.CEIL + 10; y < K.GROUND - 10; y += 16) ctx.lineTo(x + o.w / 2 + (Math.random() - 0.5) * o.w * 1.4, y);
-            ctx.lineTo(x + o.w / 2, K.GROUND - 10); ctx.stroke();
+            const pts = [];
+            for (let y = K.CEIL + 10; y < K.GROUND - 10; y += 16) pts.push([x + o.w / 2 + (Math.random() - 0.5) * o.w * 1.4, y]);
+            pts.push([x + o.w / 2, K.GROUND - 10]);
+            // Dos pasadas: resplandor ancho y núcleo delgado (plasma del arco eléctrico).
+            for (const [lw, col] of R.low ? [[2, o.hit ? 'rgba(160,220,255,0.3)' : '#d8f4ff']] : [[6, o.hit ? 'rgba(120,200,255,.08)' : 'rgba(120,200,255,.28)'], [1.6, o.hit ? 'rgba(160,220,255,0.3)' : '#f2fcff']]) {
+              ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.lineJoin = 'round';
+              ctx.beginPath(); ctx.moveTo(x + o.w / 2, K.CEIL + 10);
+              for (const [px, py] of pts) ctx.lineTo(px, py);
+              ctx.stroke();
+            }
           }
           ctx.shadowBlur = 0; ctx.lineWidth = 1;
           ctx.font = 'bold 10px Segoe UI, sans-serif'; ctx.textAlign = 'center';
@@ -452,7 +576,50 @@
   function player(ctx, run, t) {
     const p = run.p, m = run.mat, s = K.PS;
     const cx = K.PX + s / 2, cy = p.y + s / 2;
-    if (run.dead) return;
+    if (fxState.lastRun !== run) { fxState.lastRun = run; fxState.trail = []; fxState.deathAt = null; }
+    if (run.dead) {
+      // Onda de choque de la fractura: dos anillos que se expanden y una luz breve.
+      if (fxState.deathAt === null) { fxState.deathAt = t; fxState.deathPos = [cx, cy, m.color]; }
+      const age = t - fxState.deathAt, [dx, dy, dc] = fxState.deathPos;
+      if (age < .8) {
+        ctx.save(); ctx.globalCompositeOperation = R.low ? 'source-over' : 'lighter';
+        for (const [delay, col, w] of [[0, '#ffffff', 3], [.09, dc, 2]]) {
+          const a = age - delay;
+          if (a <= 0) continue;
+          ctx.globalAlpha = Math.max(0, .75 * (1 - a / .7)); ctx.strokeStyle = col; ctx.lineWidth = w;
+          ctx.beginPath(); ctx.arc(dx, dy, 18 + a * 560, 0, TAU); ctx.stroke();
+        }
+        if (age < .18) {
+          const glow = ctx.createRadialGradient(dx, dy, 0, dx, dy, 120);
+          glow.addColorStop(0, `rgba(255,255,255,${.6 * (1 - age / .18)})`); glow.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.globalAlpha = 1; ctx.fillStyle = glow; ctx.fillRect(dx - 120, dy - 120, 240, 240);
+        }
+        ctx.restore();
+      }
+      return;
+    }
+    // Estela de "imágenes fantasma" del cristal (lectura de velocidad y trayectoria).
+    fxState.trail.unshift([p.y, p.rot]);
+    if (fxState.trail.length > 7) fxState.trail.length = 7;
+    const moving = !p.ground || run.speed > 640;
+    if (moving && !R.low) {
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = m.color;
+      for (let i = 1; i < fxState.trail.length; i++) {
+        const [ty, tr] = fxState.trail[i];
+        ctx.globalAlpha = .2 * (1 - i / fxState.trail.length);
+        ctx.save(); ctx.translate(cx - i * run.speed / 75, ty + s / 2); ctx.rotate(tr);
+        rr(ctx, -s / 2 + i, -s / 2 + i, s - 2 * i, s - 2 * i, 5); ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+    // Onda de aterrizaje fuerte sobre la pasarela.
+    if (run.landRing && run.landRing.t < .35) {
+      const a = run.landRing.t / .35, k = run.landRing.k;
+      ctx.save(); ctx.globalAlpha = (1 - a) * .55; ctx.strokeStyle = '#bfe6f2'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(cx, K.GROUND + 2, 14 + a * (40 + 70 * k), 3 + a * 6, 0, 0, TAU); ctx.stroke();
+      ctx.restore();
+    }
     // Sombra elíptica y estela direccional para dar lectura al salto y la caída.
     const height = Math.max(0, K.GROUND - (p.y + s));
     const shadowScale = Math.max(.28, 1 - height / 250);
@@ -521,23 +688,42 @@
     ctx.globalAlpha = blink ? 0.35 : 1;
     const heat = Math.max(0, Math.min(1, (run.T - 400) / Math.max(1, m.melting_point - 400)));
     ctx.shadowColor = heat > 0.2 ? `rgba(255,${120 - heat * 100},40,1)` : m.color;
-    ctx.shadowBlur = 10 + heat * 20;
-    ctx.fillStyle = m.color;
+    ctx.shadowBlur = 14 + heat * 20;
     const squash = p.ground ? 1 + Math.sin(t * 9) * .018 : 1;
     const stretch = !p.ground ? Math.min(1.12, 1 + Math.abs(p.vy) / 4500) : 1;
     ctx.scale(squash / stretch, stretch / squash);
+    // Cuerpo de gema: degradado diagonal (luz arriba-izquierda, sombra abajo-derecha).
+    const body = ctx.createLinearGradient(-s / 2, -s / 2, s / 2, s / 2);
+    body.addColorStop(0, shade(m.color, .5)); body.addColorStop(.48, m.color); body.addColorStop(1, shade(m.color, -.42));
+    ctx.fillStyle = body;
     rr(ctx, -s / 2, -s / 2, s, s, 5); ctx.fill();
     ctx.shadowBlur = 0;
     if (heat > 0.05) { ctx.fillStyle = `rgba(255,${140 - heat * 110},30,${heat * 0.7})`; rr(ctx, -s / 2, -s / 2, s, s, 5); ctx.fill(); }
-    // motivo de red
-    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    // Faceta superior y destello que recorre el cristal cada pocos segundos.
+    ctx.save(); rr(ctx, -s / 2, -s / 2, s, s, 5); ctx.clip();
+    ctx.fillStyle = 'rgba(255,255,255,.16)'; ctx.beginPath(); ctx.moveTo(-s / 2, -s / 2); ctx.lineTo(s / 2, -s / 2); ctx.lineTo(-s / 2, s / 2); ctx.fill();
+    const sweep = (t * .42) % 1.7 - .35;
+    if (sweep > -.3 && sweep < 1.3) {
+      const sx = -s + sweep * 2 * s;
+      ctx.fillStyle = 'rgba(255,255,255,.38)'; ctx.beginPath();
+      ctx.moveTo(sx, -s / 2); ctx.lineTo(sx + 7, -s / 2); ctx.lineTo(sx + 7 - s, s / 2); ctx.lineTo(sx - s, s / 2); ctx.fill();
+    }
+    ctx.restore();
+    // Motivo de la red cristalina: átomos con brillo especular.
     const lat = m.lattice, q = s / 4;
     const dots = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
     if (lat === 'bcc' || lat === 'tetragonal') dots.push([0, 0]);
     if (lat === 'fcc' || lat === 'diamond' || lat === 'zincblende') dots.push([0, -1], [0, 1], [-1, 0], [1, 0]);
     if (lat === 'hcp' || lat === 'hex') dots.push([0, 0], [-0.5, 0], [0.5, 0]);
+    ctx.fillStyle = 'rgba(0,0,0,0.38)';
     dots.forEach(([a, b]) => { ctx.beginPath(); ctx.arc(a * q * 1.4, b * q * 1.4, 3, 0, TAU); ctx.fill(); });
-    ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1.5;
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    dots.forEach(([a, b]) => { ctx.beginPath(); ctx.arc(a * q * 1.4 - .9, b * q * 1.4 - .9, .9, 0, TAU); ctx.fill(); });
+    // Bisel interior + contorno.
+    const bev = ctx.createLinearGradient(-s / 2, -s / 2, s / 2, s / 2);
+    bev.addColorStop(0, 'rgba(255,255,255,.7)'); bev.addColorStop(1, 'rgba(0,0,0,.3)');
+    ctx.strokeStyle = bev; ctx.lineWidth = 1.6; rr(ctx, -s / 2 + 3, -s / 2 + 3, s - 6, s - 6, 3.5); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1.5;
     rr(ctx, -s / 2, -s / 2, s, s, 5); ctx.stroke();
     ctx.rotate(-p.rot);
     ctx.font = 'bold 11px Segoe UI, sans-serif'; ctx.textAlign = 'center';
@@ -551,18 +737,65 @@
   }
 
   function fx(ctx, run) {
+    // Partículas como esquirlas de cristal que giran, con mezcla aditiva (brillan al superponerse).
+    if (!R.low) ctx.globalCompositeOperation = 'lighter';
     for (const q of run.particles) {
-      ctx.globalAlpha = 1 - q.t / q.life; ctx.fillStyle = q.color;
-      ctx.fillRect(q.x, q.y, q.size, q.size);
+      const life = 1 - q.t / q.life;
+      ctx.globalAlpha = life; ctx.fillStyle = q.color;
+      if (R.low) { ctx.fillRect(q.x, q.y, q.size, q.size); continue; }
+      const sz = q.size * (.55 + .6 * life), rot = (q.rot || 0) + (q.spin || 0) * q.t;
+      ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(rot);
+      ctx.beginPath(); ctx.moveTo(0, -sz); ctx.lineTo(sz * .62, 0); ctx.lineTo(0, sz); ctx.lineTo(-sz * .62, 0); ctx.closePath(); ctx.fill();
+      ctx.restore();
     }
+    ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
-    ctx.font = 'bold 13px Segoe UI, sans-serif'; ctx.textAlign = 'center';
+    // Textos emergentes con "rebote" de escala y contorno para leerse sobre cualquier fondo.
+    ctx.font = 'bold 13px Segoe UI, sans-serif'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
     for (const q of run.popups) {
+      const k = q.t < .2 ? Math.max(.01, easeOutBack(q.t / .2)) : 1;
       ctx.globalAlpha = Math.max(0, 1 - q.t / 1.3);
-      ctx.fillStyle = '#000'; ctx.fillText(q.text, q.x + 1, q.y + 1);
-      ctx.fillStyle = q.color; ctx.fillText(q.text, q.x, q.y);
+      ctx.save(); ctx.translate(q.x, q.y); ctx.scale(k, k);
+      ctx.lineWidth = 3.2; ctx.strokeStyle = 'rgba(2,6,12,.75)'; ctx.strokeText(q.text, 0, 0);
+      ctx.fillStyle = q.color; ctx.fillText(q.text, 0, 0);
+      ctx.restore();
     }
     ctx.globalAlpha = 1; ctx.textAlign = 'left';
+  }
+
+  /* Líneas de velocidad: aparecen cuando la carrera supera ~600 px/s */
+  function speedLines(ctx, run, t) {
+    if (R.low || run.dead) return;
+    const k = Math.max(0, Math.min(1, (run.speed - 600) / 360));
+    if (k <= 0) return;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = '#bff6ff'; ctx.lineWidth = 1;
+    for (const st of STREAKS) {
+      const span = K.W + st.len;
+      const x = K.W - ((t * run.speed * st.sp + st.ph) % span);
+      const y = K.CEIL + 30 + st.y * (K.GROUND - K.CEIL - 60);
+      ctx.globalAlpha = .1 + .22 * k;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + st.len * (.4 + .6 * k), y); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /* Viñeta: oscurece suavemente las esquinas y centra la mirada en la acción */
+  let vignetteGrad = null;
+  function vignette(ctx, run) {
+    if (!vignetteGrad) {
+      vignetteGrad = ctx.createRadialGradient(K.W * .45, K.FIELD_H * .52, K.FIELD_H * .35, K.W * .45, K.FIELD_H * .52, K.W * .66);
+      vignetteGrad.addColorStop(0, 'rgba(0,0,0,0)'); vignetteGrad.addColorStop(1, 'rgba(0,3,8,.42)');
+    }
+    ctx.fillStyle = vignetteGrad; ctx.fillRect(0, 0, K.W, K.FIELD_H);
+    // Advertencia térmica: el borde se tiñe de rojo cuando el cristal se acerca a su punto de fusión.
+    if (run && !run.dead) {
+      const heat = Math.max(0, Math.min(1, (run.T / run.mat.melting_point - .62) / .3));
+      if (heat > 0) {
+        const g = ctx.createRadialGradient(K.W / 2, K.FIELD_H / 2, K.FIELD_H * .3, K.W / 2, K.FIELD_H / 2, K.W * .62);
+        g.addColorStop(0, 'rgba(255,60,30,0)'); g.addColorStop(1, `rgba(255,60,30,${.32 * heat * (.75 + .25 * Math.sin(performance.now() / 120))})`);
+        ctx.fillStyle = g; ctx.fillRect(0, 0, K.W, K.FIELD_H);
+      }
+    }
   }
 
   function wrapText(ctx, text, maxW) {
@@ -831,17 +1064,22 @@
   };
 
   R.frame = function (ctx, run, t) {
+    // Resolución interna (nitidez en pantallas grandes / alta densidad de píxeles).
+    const ps = R.pixelScale || 1;
+    ctx.setTransform(ps, 0, 0, ps, 0, 0);
     ctx.save();
     if (run && run.shake > 0) ctx.translate((Math.random() - 0.5) * run.shake, (Math.random() - 0.5) * run.shake);
     background(ctx, run, t);
     if (run) {
       zones(ctx, run, t);
+      speedLines(ctx, run, t);
       ground(ctx, run, t);
       objects(ctx, run, t);
       player(ctx, run, t);
       fx(ctx, run);
     } else ground(ctx, null, t);
     ctx.restore();
+    vignette(ctx, run);
     if (run) {
       if (run.flash) { ctx.globalAlpha = run.flash.t * 1.5; ctx.fillStyle = run.flash.color; ctx.fillRect(0, 0, K.W, K.FIELD_H); ctx.globalAlpha = 1; }
       topHud(ctx, run, t);

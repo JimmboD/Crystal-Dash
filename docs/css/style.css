@@ -298,3 +298,65 @@ button.primary:hover { background: linear-gradient(135deg, #48d7e1, #108ba0); bo
 .synthesize-button { color: #fff8df !important; border-color: #ffe08a !important; background: linear-gradient(135deg, #d99a18, #946008) !important; box-shadow: 0 0 0 1px rgba(255,216,111,.22), 0 0 18px rgba(255,187,48,.28), inset 0 1px 0 rgba(255,255,255,.24) !important; }
 .synthesize-button:hover, .synthesize-button:focus-visible { background: linear-gradient(135deg, #f5bd35, #b5780b) !important; box-shadow: 0 0 0 1px rgba(255,225,140,.45), 0 0 27px rgba(255,190,52,.58), inset 0 1px 0 rgba(255,255,255,.34) !important; }
 .synthesize-button:disabled { filter: grayscale(.75); box-shadow: none !important; }
+
+/* ======================= v2 · Mejoras (celular, QR, ajustes) ======================= */
+.menu-panel { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+.panel.scroll, #matGrid, #matDetail, #labSoundtrackView { touch-action: pan-y; }
+.util-btns { margin: -6px 0 14px; gap: 8px; }
+button.ghost { padding: 7px 13px; font-size: 12px; color: #a9cde0; background: rgba(9, 22, 37, .55); border-color: rgba(117, 180, 215, .22); }
+button.ghost:hover { color: #e9fbff; }
+.util-icon { width: 15px; height: 15px; margin-right: 6px; vertical-align: -3px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.desktop-only { display: none; }
+@media (pointer: fine) { .desktop-only { display: inline-block; } }
+.touch-quick { display: none; margin: 0 auto 4px; max-width: 520px; color: #a8c4d8; font-size: 12px; line-height: 1.5; }
+.touch-quick b { color: var(--cyan); }
+@media (pointer: coarse) { .touch-quick { display: block; } }
+
+/* Ajustes: controles segmentados */
+.seg-control { display: grid; gap: 9px; margin: 12px 0; padding: 14px; text-align: left; background: rgba(4, 12, 23, .52); border: 1px solid rgba(117, 180, 215, .18); border-radius: 10px; }
+.seg-label b, .seg-label small { display: block; }
+.seg-label b { color: #e4f3ff; font-size: 13px; }
+.seg-label small { margin-top: 3px; color: #8ea7bc; font-size: 11px; }
+.seg { display: flex; gap: 4px; padding: 3px; border: 1px solid rgba(117, 180, 215, .16); border-radius: 9px; background: rgba(3, 11, 21, .62); }
+.seg button { flex: 1; padding: 7px 8px; font-size: 12px; color: #91aabd; background: transparent; border-color: transparent; }
+.seg button:hover { transform: none; box-shadow: none; }
+.seg button.active { color: #ddfbff; border-color: rgba(95, 242, 255, .35); background: linear-gradient(135deg, rgba(25, 103, 123, .7), rgba(21, 50, 76, .8)); }
+.settings-panel { overflow-y: auto; touch-action: pan-y; }
+
+/* Panel del código QR */
+.qr-panel { width: min(440px, 94vw); overflow-y: auto; }
+.qr-panel h2 { margin: 10px 0 14px; color: #effaff; font-size: 26px; }
+.qr-img { display: block; width: min(300px, 62vw, 46vh); height: auto; margin: 0 auto; padding: 10px; border-radius: 14px; background: #fff; box-shadow: 0 0 0 1px rgba(95,242,255,.4), 0 0 34px rgba(95,242,255,.25); image-rendering: pixelated; }
+.qr-url { margin: 14px 0 4px; color: var(--cyan); font-weight: 700; font-size: 13px; word-break: break-all; }
+.qr-tip { margin: 0 auto 6px; max-width: 330px; color: #91aabd; font-size: 12px; line-height: 1.5; }
+
+/* Botón de pausa táctil (en la franja lateral, fuera del área de juego) */
+.touch-pause { display: none; position: absolute; z-index: 9; top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); width: 44px; height: 44px; padding: 0; border-radius: 12px; background: rgba(9, 22, 37, .72); }
+.touch-pause svg { width: 20px; height: 20px; fill: var(--cyan); vertical-align: middle; }
+@media (pointer: coarse) { body[data-state="play"] .touch-pause { display: block; } }
+
+/* Aviso para girar el celular (el juego es horizontal) */
+#rotateHint { display: none; position: fixed; inset: 0; z-index: 50; align-items: center; justify-content: center; background: rgba(3, 7, 15, .92); backdrop-filter: blur(6px); }
+.rotate-card { display: grid; justify-items: center; gap: 8px; padding: 26px 30px; text-align: center; border: 1px solid var(--line); border-radius: 18px; background: linear-gradient(145deg, rgba(18, 34, 55, .96), rgba(10, 19, 34, .96)); }
+.rotate-card svg { width: 84px; height: 84px; fill: none; stroke: var(--cyan); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.rotate-card .phone { transform-origin: 32px 26px; animation: rotate-phone 2.2s ease-in-out infinite; }
+.rotate-card b { color: #effaff; font-size: 20px; }
+.rotate-card span { color: #91aabd; font-size: 13px; }
+@keyframes rotate-phone { 0%, 25% { transform: rotate(0); } 55%, 100% { transform: rotate(-90deg); } }
+@media (orientation: portrait) and (pointer: coarse) {
+  body[data-state="play"] #rotateHint, body[data-state="pause"] #rotateHint { display: flex; }
+}
+
+/* Menú compacto en pantallas bajas (celular en horizontal) */
+@media (max-height: 520px) {
+  .menu-panel { padding: 14px 20px 10px; }
+  .logo { font-size: 34px; margin-top: 4px; letter-spacing: 4px; }
+  .tag { margin: 2px auto 8px; font-size: 12px; }
+  .stats-line { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 6px; }
+  .stat-card { min-height: 0; padding: 5px; gap: 2px; }
+  .stat-card b { font-size: 12px; }
+  .btns { margin: 6px 0 8px; }
+  .util-btns { margin: 0 0 6px; }
+  .menu-panel .controls { display: none; }
+  .panel.wide { height: 96vh; padding: 12px 14px; }
+}

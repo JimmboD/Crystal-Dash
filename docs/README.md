@@ -4,6 +4,16 @@ Endless runner tactico basado en fisica del estado solido y ciencia de materiale
 
 Crystal Dash traslada conceptos reales de cristalografia, termodinamica, elasticidad, electromagnetismo y superconductividad a la mecanica de juego de un corredor continuo (endless runner). A diferencia de los titulos convencionales de esquiva y salto donde la habilidad radica exclusivamente en el tiempo de reaccion, en Crystal Dash la supervivencia depende de la conmutacion de fase y material en tiempo real, explotando propiedades fisicas autenticas calculadas mediante Teoria del Funcional de la Densidad (DFT) y provenientes de repositorios cientificos como JARVIS-DFT y Materials Project.
 
+
+## Novedades de la versión 2 (gráficos, audio y celular)
+
+* **Gráficos:** resolución interna adaptada a la pantalla (nítido en monitores y proyectores), red cristalina con paralaje detrás de los ventanales, conos de luz y motas de polvo, cristal del jugador con degradado de gema, bisel, destello y estela, partículas como esquirlas con brillo aditivo, líneas de velocidad, viñeta y aviso rojo al acercarse al punto de fusión, onda de choque al fracturarse y onda de aterrizaje.
+* **Calidad automática:** si el equipo baja de ~48 FPS, el juego reduce primero la resolución y luego los efectos. También se elige en *Ajustes → Calidad gráfica* o con `?calidad=alta` / `?calidad=baja` en la URL.
+* **Música mejorada:** la misma partitura se interpreta en estéreo con envolventes ADSR, osciladores sin aliasing (PolyBLEP), batería sintetizada, eco ping-pong, *sidechain* y reverberación de sala. Se genera en un Web Worker para no trabar la animación. El estilo original de 8 bits sigue disponible en *Ajustes → Estilo musical → Clásico*.
+* **Efectos de sonido:** capas con filtros, aterrizaje, combo de fracturas que sube por una escala pentatónica, fanfarria de récord y ambientes de zona con LFO (horno, criogenia, electroimán).
+* **Celular:** aviso para girar el teléfono, pausa táctil, pantalla completa con bloqueo horizontal (Android) y menú compacto en horizontal.
+* **Compartir:** botón *Jugar en tu celular* con código QR, ícono de la pestaña y vista previa al compartir el enlace.
+
 ---
 
 ## 1. Concepto Central y Vision del Videojuego

@@ -43,7 +43,7 @@
   const KEY = 'crystaldash.v1';
   const def = () => ({
     credits: 0, best: 0, runs: 0, muted: false, seen: {}, musicPurchased: false,
-    musicVolume: 70, effectsVolume: 75,
+    musicVolume: 70, effectsVolume: 75, musicStyle: 'enhanced', gfx: 'auto',
     soundtrackOwned: ['menu', 'lab', 'melodias_del_subsuelo', 'ionstorm'], selectedSoundtrack: 'menu',
     unlocked: DB.starters.slice(),
     loadout: DB.starters.slice(0, 4),
